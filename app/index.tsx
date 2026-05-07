@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { StyleSheet, View, Text, SafeAreaView, StatusBar } from 'react-native';
+import { StyleSheet, View, Text, SafeAreaView, StatusBar, PermissionsAndroid, Platform } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import RNBluetoothClassic from 'react-native-bluetooth-classic';
 
@@ -14,6 +14,26 @@ export default function IndexScreen() {
   const webviewRef = useRef<WebView>(null);
   const [device, setDevice] = useState<any>(null);
   const [btStatus, setBtStatus] = useState<string>('Disconnected');
+
+  // --- FUNGSI MEMINTA IZIN (KHUSUS ANDROID 12+) ---
+  const requestBluetoothPermissions = async () => {
+    if (Platform.OS === 'android' && Platform.Version >= 31) {
+      try {
+        const granted = await PermissionsAndroid.requestMultiple([
+          PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
+          PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
+        ]);
+        return (
+          granted['android.permission.BLUETOOTH_CONNECT'] === PermissionsAndroid.RESULTS.GRANTED &&
+          granted['android.permission.BLUETOOTH_SCAN'] === PermissionsAndroid.RESULTS.GRANTED
+        );
+      } catch (err) {
+        console.warn(err);
+        return false;
+      }
+    }
+    return true; // Lolos otomatis untuk Android 11 ke bawah
+  };
 
   // --- FUNGSI KONEKSI BLUETOOTH SPP ---
   const connectToBluetooth = async () => {
