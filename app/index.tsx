@@ -6,9 +6,6 @@ import RNBluetoothClassic from 'react-native-bluetooth-classic';
 // GANTI DENGAN ALAMAT IP LAPTOP ANDA (misal: http://192.168.1.5:3000)
 const NEXTJS_URL = 'https://absensi-incinerator.vercel.app/'; 
 
-// GANTI DENGAN MAC ADDRESS ESP32 ANDA
-const ESP32_MAC_ADDRESS = '80:F3:DA:55:62:1A'; 
-
 export default function IndexScreen() {
   // Tipe WebView ditambahkan di sini agar postMessage tidak merah
   const webviewRef = useRef<WebView>(null);
@@ -36,17 +33,50 @@ export default function IndexScreen() {
   };
 
   // --- FUNGSI KONEKSI BLUETOOTH SPP ---
+  // --- FUNGSI KONEKSI BLUETOOTH SPP (DINAMIS TANPA MAC ADDRESS) ---
   const connectToBluetooth = async () => {
     try {
+      setBtStatus('Checking Perms...');
+      
+      const hasPermission = await requestBluetoothPermissions();
+      if (!hasPermission) {
+        setBtStatus('Perm Denied');
+        alert("Aplikasi butuh izin Bluetooth untuk terhubung ke mesin.");
+        return;
+      }
+
       setBtStatus('Connecting...');
       
       const enabled = await RNBluetoothClassic.isBluetoothEnabled();
       if (!enabled) {
         setBtStatus('BT is Off');
+        alert("Mohon nyalakan Bluetooth HP Anda terlebih dahulu.");
         return;
       }
 
-      const connectedDevice = await RNBluetoothClassic.connectToDevice(ESP32_MAC_ADDRESS);
+      // --- LOGIKA PENCARIAN OTOMATIS MULAI DI SINI ---
+      setBtStatus('Searching...');
+      
+      // Ambil daftar semua perangkat Bluetooth yang sudah pernah di-pairing di HP ini
+      const pairedDevices = await RNBluetoothClassic.getBondedDevices();
+      
+      // Cari perangkat yang namanya sesuai dengan ESP32 Anda
+      // PASTIKAN NAMA INI SAMA PERSIS DENGAN YANG ADA DI KODE ARDUINO ANDA
+      const targetDevice = pairedDevices.find(
+        (device) => device.name === 'Timbangan-A12E'
+      );
+
+      // Jika tidak ditemukan di daftar pairing HP
+      if (!targetDevice) {
+        setBtStatus('Not Paired');
+        alert("Mesin tidak ditemukan! Pastikan Anda sudah melakukan 'Pairing' (Penyandingan) dengan Timbangan-A12E di menu Pengaturan Bluetooth HP Anda.");
+        return;
+      }
+
+      // Jika ketemu, langsung hubungkan menggunakan MAC Address dinamis dari perangkat tersebut!
+      const connectedDevice = await RNBluetoothClassic.connectToDevice(targetDevice.address);
+      // --- LOGIKA PENCARIAN OTOMATIS SELESAI ---
+
       setDevice(connectedDevice);
       setBtStatus('Connected');
       
@@ -64,6 +94,7 @@ export default function IndexScreen() {
       console.log("Koneksi gagal:", error);
       setBtStatus('Disconnected');
       webviewRef.current?.postMessage(JSON.stringify({ type: 'STATUS_UPDATE', value: 'Disconnected' }));
+      alert("Gagal terhubung ke mesin. Pastikan mesin menyala dan berada di dekat Anda.");
     }
   };
 
