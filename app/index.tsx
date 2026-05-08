@@ -1,18 +1,30 @@
-import React, { useRef, useState } from 'react';
-import { StyleSheet, View, Text, SafeAreaView, StatusBar, PermissionsAndroid, Platform } from 'react-native';
+import React, { useRef, useState, useEffect } from 'react';
+import { StyleSheet, View, Text, StatusBar, PermissionsAndroid, Platform } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import RNBluetoothClassic from 'react-native-bluetooth-classic';
 
-// GANTI DENGAN ALAMAT IP LAPTOP ANDA (misal: http://192.168.1.5:3000)
-const NEXTJS_URL = 'https://absensi-incinerator.vercel.app/'; 
+const NEXTJS_URL = 'https://absensi-incinerator.vercel.app'; 
 
 export default function IndexScreen() {
-  // Tipe WebView ditambahkan di sini agar postMessage tidak merah
   const webviewRef = useRef<WebView>(null);
   const [device, setDevice] = useState<any>(null);
   const [btStatus, setBtStatus] = useState<string>('Disconnected');
 
-  // --- FUNGSI MEMINTA IZIN (KHUSUS ANDROID 12+) ---
+  // --- MINTA IZIN KAMERA SAAT APLIKASI PERTAMA KALI DIBUKA ---
+  useEffect(() => {
+    const requestInitialPermissions = async () => {
+      if (Platform.OS === 'android') {
+        try {
+          await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
+        } catch (err) {
+          console.warn(err);
+        }
+      }
+    };
+    requestInitialPermissions();
+  }, []);
+
+  // --- FUNGSI MEMINTA IZIN BLUETOOTH (KHUSUS ANDROID 12+) ---
   const requestBluetoothPermissions = async () => {
     if (Platform.OS === 'android' && Platform.Version >= 31) {
       try {
@@ -29,11 +41,10 @@ export default function IndexScreen() {
         return false;
       }
     }
-    return true; // Lolos otomatis untuk Android 11 ke bawah
+    return true; 
   };
 
   // --- FUNGSI KONEKSI BLUETOOTH SPP ---
-  // --- FUNGSI KONEKSI BLUETOOTH SPP (DINAMIS TANPA MAC ADDRESS) ---
   const connectToBluetooth = async () => {
     try {
       setBtStatus('Checking Perms...');
@@ -54,29 +65,21 @@ export default function IndexScreen() {
         return;
       }
 
-      // --- LOGIKA PENCARIAN OTOMATIS MULAI DI SINI ---
       setBtStatus('Searching...');
       
-      // Ambil daftar semua perangkat Bluetooth yang sudah pernah di-pairing di HP ini
       const pairedDevices = await RNBluetoothClassic.getBondedDevices();
-      
-      // Cari perangkat yang namanya sesuai dengan ESP32 Anda
-      // PASTIKAN NAMA INI SAMA PERSIS DENGAN YANG ADA DI KODE ARDUINO ANDA
       const targetDevice = pairedDevices.find(
-        (device) => device.name === 'Timbangan-A12E'
+        (device) => device.name === 'ESP32-Timbangan-SPP'
       );
 
-      // Jika tidak ditemukan di daftar pairing HP
       if (!targetDevice) {
         setBtStatus('Not Paired');
-        alert("Mesin tidak ditemukan! Pastikan Anda sudah melakukan 'Pairing' (Penyandingan) dengan Timbangan-A12E di menu Pengaturan Bluetooth HP Anda.");
+        alert("Mesin tidak ditemukan! Pastikan Anda sudah melakukan 'Pairing' (Penyandingan) dengan ESP32-Timbangan-SPP.");
         return;
       }
 
-      // Jika ketemu, langsung hubungkan menggunakan MAC Address dinamis dari perangkat tersebut!
       const connectedDevice = await RNBluetoothClassic.connectToDevice(targetDevice.address);
-      // --- LOGIKA PENCARIAN OTOMATIS SELESAI ---
-
+      
       setDevice(connectedDevice);
       setBtStatus('Connected');
       
@@ -107,10 +110,8 @@ export default function IndexScreen() {
     webviewRef.current?.postMessage(JSON.stringify({ type: 'STATUS_UPDATE', value: 'Disconnected' }));
   };
 
-  // --- MENDENGARKAN PERINTAH DARI WEBVIEW NEXT.JS ---
   const handleMessageFromWeb = (event: WebViewMessageEvent) => {
     const data = JSON.parse(event.nativeEvent.data);
-    
     if (data.action === 'CONNECT_BLUETOOTH') {
       connectToBluetooth();
     } else if (data.action === 'DISCONNECT_BLUETOOTH') {
@@ -119,32 +120,45 @@ export default function IndexScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#065f46" />
       
+      {/* Header Aplikasi Native */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Reburn Bridge System</Text>
         <Text style={styles.headerStatus}>BT: {btStatus}</Text>
       </View>
 
+      {/* WebView */}
       <WebView
         ref={webviewRef}
         source={{ uri: NEXTJS_URL }}
         onMessage={handleMessageFromWeb}
         javaScriptEnabled={true}
-        
-        // --- TAMBAHKAN BARIS INI UNTUK MENGATASI ERROR LOGIN GOOGLE ---
+        domStorageEnabled={true}
+        // Dua baris ini sangat krusial agar video/kamera web bisa menyala
+        allowsInlineMediaPlayback={true}
+        mediaPlaybackRequiresUserAction={false}
         userAgent="Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36"
-        
         style={styles.webview}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#065f46' },
-  header: { padding: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  container: { 
+    flex: 1, 
+    backgroundColor: '#065f46',
+    // INILAH FIX UI-NYA: Otomatis mendorong konten ke bawah seukuran persis ikon baterai/jam
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0
+  },
+  header: { 
+    padding: 10, 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    alignItems: 'center' 
+  },
   headerTitle: { color: '#fff', fontWeight: 'bold' },
   headerStatus: { color: '#6ee7b7', fontSize: 12 },
   webview: { flex: 1, backgroundColor: '#F0F4F2' }
