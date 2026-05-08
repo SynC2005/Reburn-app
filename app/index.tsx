@@ -2,6 +2,8 @@ import React, { useRef, useState, useEffect } from 'react';
 import { StyleSheet, View, Text, StatusBar, PermissionsAndroid, Platform } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import RNBluetoothClassic from 'react-native-bluetooth-classic';
+// 1. Import pembaca batas layar
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const NEXTJS_URL = 'https://absensi-incinerator.vercel.app'; 
 
@@ -9,6 +11,9 @@ export default function IndexScreen() {
   const webviewRef = useRef<WebView>(null);
   const [device, setDevice] = useState<any>(null);
   const [btStatus, setBtStatus] = useState<string>('Disconnected');
+  
+  // 2. Aktifkan pembaca batas layar
+  const insets = useSafeAreaInsets();
 
   // --- MINTA IZIN KAMERA SAAT APLIKASI PERTAMA KALI DIBUKA ---
   useEffect(() => {
@@ -120,7 +125,11 @@ export default function IndexScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[
+      styles.container, 
+      // 3. FIX BOTTOM NAV: Dorong konten ke atas seukuran tombol navigasi HP
+      { paddingBottom: insets.bottom > 0 ? insets.bottom : 24 } 
+    ]}>
       <StatusBar barStyle="light-content" backgroundColor="#065f46" />
       
       {/* Header Aplikasi Native */}
@@ -136,7 +145,6 @@ export default function IndexScreen() {
         onMessage={handleMessageFromWeb}
         javaScriptEnabled={true}
         domStorageEnabled={true}
-        // Dua baris ini sangat krusial agar video/kamera web bisa menyala
         allowsInlineMediaPlayback={true}
         mediaPlaybackRequiresUserAction={false}
         userAgent="Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36"
@@ -150,7 +158,7 @@ const styles = StyleSheet.create({
   container: { 
     flex: 1, 
     backgroundColor: '#065f46',
-    // INILAH FIX UI-NYA: Otomatis mendorong konten ke bawah seukuran persis ikon baterai/jam
+    // FIX HEADER: Otomatis mendorong konten ke bawah seukuran ikon baterai/jam
     paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0
   },
   header: { 
